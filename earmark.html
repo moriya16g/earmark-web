@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Earmark</title>
+<style>
+:root {
+  --night: #182031;
+  --asphalt: #212a3d;
+  --curb: #323c53;
+  --fog: #d0d6e0;
+  --dim: #8b95a9;
+  --sodium: #f2a541;
+  --on-sodium: #24160a;
+  --alert: #ef7b66;
+  --r-s: 6px;
+  color-scheme: dark;
+  font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --night: #e3e5e0;
+    --asphalt: #f2f3ef;
+    --curb: #c5c9c1;
+    --fog: #1d2433;
+    --dim: #5b6374;
+    --sodium: #b8660f;
+    --on-sodium: #fff7ec;
+    --alert: #b4412c;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--night); color: var(--fog); font-size: 16px; line-height: 1.6; }
+a { color: var(--sodium); }
+
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
+.top { padding-top: max(20px, env(safe-area-inset-top)); padding-bottom: 4px; }
+.mark { position: relative; display: inline-block; margin: 0; padding-right: 22px; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+.mark::after { content: ""; position: absolute; top: 3px; right: 0; width: 14px; height: 14px; background: linear-gradient(225deg, var(--night) 0 50%, var(--sodium) 50% 100%); }
+.lede { margin: 6px 0 0; color: var(--dim); font-size: .9rem; }
+
+h2 { margin: 28px 0 8px; font-size: 1.15rem; font-weight: 700; }
+
+/* 設定 */
+.settings-box { margin-top: 16px; border-top: 1px solid var(--curb); border-bottom: 1px solid var(--curb); }
+.settings-box > summary { cursor: pointer; padding: 10px 0; color: var(--dim); font-size: .95rem; }
+.settings-box[open] > summary { color: var(--fog); }
+.settings-box form { padding-bottom: 14px; }
+
+/* 入力 */
+.field { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; align-items: center; margin: 8px 0; }
+.field > span { color: var(--dim); font-size: .9rem; }
+input, select {
+  width: 100%; min-height: 44px; padding: 9px 12px;
+  font: inherit; color: var(--fog); background: var(--asphalt);
+  border: 1px solid var(--curb); border-radius: var(--r-s);
+}
+input::placeholder { color: var(--dim); opacity: .8; }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--sodium); outline-offset: 2px;
+}
+.hint { margin: 6px 0; color: var(--dim); font-size: .85rem; }
+
+/* ボタン */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 9px 14px;
+  font: inherit; font-size: .95rem; color: var(--fog); text-decoration: none;
+  background: var(--asphalt); border: 1px solid var(--curb); border-radius: var(--r-s); cursor: pointer;
+}
+.btn.wide { width: 100%; }
+.btn.primary { min-height: 54px; font-size: 1.05rem; font-weight: 700; color: var(--on-sodium); background: var(--sodium); border-color: var(--sodium); }
+.btn.ghost { background: none; }
+.btn[aria-busy="true"] { opacity: .55; pointer-events: none; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1; min-width: 0; }
+.actions { flex-wrap: wrap; margin-top: 10px; }
+.actions .btn { flex: 1 1 auto; padding: 8px 10px; font-size: .88rem; white-space: nowrap; }
+.linkish { padding: 4px 0; font: inherit; font-size: .85rem; color: var(--sodium); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* 耳折り：選んだものの角が折れる */
+.ear { position: relative; }
+.ear.is-marked::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 20px; height: 20px;
+  background: linear-gradient(225deg, var(--night) 0 50%, var(--sodium) 50% 100%);
+}
+
+/* 履歴 */
+.history { list-style: none; margin: 8px 0 12px; padding: 0; }
+.track {
+  display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center;
+  width: 100%; padding: 10px 8px; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--curb); cursor: pointer;
+}
+.track:hover, .track.is-marked { background: var(--asphalt); }
+.thumb { display: block; width: 48px; height: 48px; object-fit: cover; border-radius: 3px; background: var(--curb); }
+.meta { display: flex; flex-direction: column; min-width: 0; }
+.name, .by, .from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name { font-weight: 700; }
+.by { color: var(--dim); font-size: .85rem; }
+.from { color: var(--dim); font-size: .78rem; }
+.when { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.when.now { color: var(--sodium); font-weight: 700; }
+.empty { padding: 12px 0; color: var(--dim); font-size: .9rem; }
+
+/* リリース候補 */
+.picked { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; padding: 4px 0 12px; }
+.sleeves { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 16px 14px; margin: 4px 0 16px; }
+.sleeve {
+  display: flex; flex-direction: column; gap: 1px; padding: 0 0 4px; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+}
+.sleeve img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 7px; border-radius: 2px; background: var(--curb); }
+.sleeve.is-marked img { outline: 3px solid var(--sodium); outline-offset: 2px; }
+.s-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .9rem; font-weight: 700; line-height: 1.35; }
+.s-by, .s-info { color: var(--dim); font-size: .78rem; }
+.s-match { color: var(--sodium); font-size: .78rem; font-weight: 700; }
+
+/* メモ */
+.release { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; margin: 4px 0 14px; }
+.release .art { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 2px; background: var(--curb); }
+.r-name { font-size: 1.1rem; font-weight: 800; line-height: 1.35; }
+.r-by, .r-info { color: var(--dim); font-size: .85rem; }
+.tags { display: grid; gap: 8px; margin: 14px 0 6px; }
+.tag-group { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px; align-items: start; }
+.tag-group > span { padding-top: 5px; color: var(--dim); font-size: .9rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  min-height: 34px; padding: 4px 12px;
+  font: inherit; font-size: .88rem; color: var(--fog);
+  background: none; border: 1px solid var(--curb); border-radius: 999px; cursor: pointer;
+}
+.chip[aria-pressed="true"] { font-weight: 700; color: var(--on-sodium); background: var(--sodium); border-color: var(--sodium); }
+
+.seg { display: grid; grid-template-columns: 1fr 1fr; margin: 18px 0 4px; padding: 0; border: 0; }
+.seg legend { margin-bottom: 6px; padding: 0; color: var(--dim); font-size: .9rem; }
+.seg label { position: relative; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: block; padding: 10px 8px; text-align: center; font-size: .9rem; border: 1px solid var(--curb); }
+.seg label:first-of-type span { border-radius: var(--r-s) 0 0 var(--r-s); }
+.seg label:last-of-type span { border-left: 0; border-radius: 0 var(--r-s) var(--r-s) 0; }
+.seg input:checked + span { font-weight: 700; color: var(--night); background: var(--fog); border-color: var(--fog); }
+.seg input:focus-visible + span { outline: 2px solid var(--sodium); outline-offset: 2px; }
+.path { margin: 4px 0 12px; color: var(--dim); font-size: .85rem; word-break: break-all; }
+
+.preview { margin-top: 14px; }
+.preview > summary { padding: 8px 0; color: var(--dim); font-size: .9rem; cursor: pointer; }
+.preview pre {
+  margin: 0; padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+  font-size: .8rem; line-height: 1.55; background: var(--asphalt); border-radius: var(--r-s);
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 10;
+  max-width: min(92vw, 560px); padding: 10px 16px;
+  font-size: .9rem; color: var(--night); background: var(--fog); border-radius: var(--r-s);
+  transform: translate(-50%, 160%); transition: transform .2s ease;
+}
+.toast.show { transform: translate(-50%, 0); }
+.toast.err { color: #fff; background: var(--alert); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 class="mark">Earmark</h1>
+    <p class="lede">聴いた曲を選んで、Obsidianにノートを作ります。</p>
+  </header>
+
+  <details class="settings-box" id="settings">
+    <summary>設定</summary>
+    <form id="settingsForm" autocomplete="off">
+      <label class="field"><span>取得元</span>
+        <select name="source">
+          <option value="listenbrainz">ListenBrainz</option>
+          <option value="lastfm">Last.fm（Proが必要）</option>
+        </select>
+      </label>
+      <label class="field"><span>ユーザー名</span><input name="user" placeholder="ListenBrainzのユーザー名" spellcheck="false" autocapitalize="off"></label>
+      <div id="keyRow" hidden>
+        <label class="field"><span>APIキー</span><input name="key" placeholder="Last.fmのAPIキー" spellcheck="false" autocapitalize="off"></label>
+        <p class="hint">Last.fmの再生履歴を読むには、Last.fm Proを契約したアカウントのAPIキーが必要です。</p>
+      </div>
+      <p class="hint">ListenBrainzはAPIキーなしで再生履歴を読めます。入力した設定はこのブラウザの中にだけ保存されます。</p>
+      <label class="field"><span>Vault名</span><input name="vault" placeholder="ObsidianのVault名" spellcheck="false" autocapitalize="off"></label>
+      <label class="field"><span>フォルダ</span><input name="folder" placeholder="例: Music" spellcheck="false" autocapitalize="off"></label>
+      <label class="field"><span>国</span><input name="country" placeholder="jp" spellcheck="false" autocapitalize="off" maxlength="2"></label>
+      <label class="field"><span>タグの頭</span><input name="prefix" placeholder="例: techno/（なくてもいい）" spellcheck="false" autocapitalize="off"></label>
+      <label class="field"><span>渡し方</span>
+        <select name="via">
+          <option value="url">URLに本文を載せる</option>
+          <option value="clipboard">クリップボード経由</option>
+        </select>
+      </label>
+      <p class="hint">Obsidianにうまく渡らないときは「クリップボード経由」を試してください。</p>
+    </form>
+  </details>
+
+  <section aria-labelledby="h-history">
+    <h2 id="h-history">最近聴いた曲</h2>
+    <div class="row">
+      <input id="filter" type="search" placeholder="曲名やアーティストで絞り込む" aria-label="絞り込み">
+      <button id="reload" type="button" class="btn">更新</button>
+    </div>
+    <p id="historyEmpty" class="empty" hidden></p>
+    <ol id="history" class="history"></ol>
+    <button id="more" type="button" class="btn ghost wide" hidden>もっと読み込む</button>
+  </section>
+
+  <section id="releaseSec" aria-labelledby="h-release" hidden>
+    <h2 id="h-release">リリースを選ぶ</h2>
+    <div id="picked" class="picked"></div>
+    <div id="candidates" class="sleeves"></div>
+    <form id="researchForm" class="row">
+      <input id="research" type="search" placeholder="別の言葉でApple Musicを探す" aria-label="Apple Musicを探す">
+      <button class="btn" type="submit">探す</button>
+    </form>
+    <p><button id="noApple" type="button" class="linkish">Apple Musicなしでノートを作る</button></p>
+  </section>
+
+  <section id="noteSec" aria-labelledby="h-note" hidden>
+    <h2 id="h-note">メモを書く</h2>
+    <div id="release" class="release"></div>
+    <label class="field"><span>曲</span><select id="trackSel"></select></label>
+    <div id="fields"></div>
+    <div id="tags" class="tags"></div>
+    <label class="field"><span>ほかのタグ</span><input id="extraTags" placeholder="空白で区切って入力" spellcheck="false" autocapitalize="off"></label>
+
+    <fieldset class="seg">
+      <legend>ノートの作り方</legend>
+      <label><input type="radio" name="mode" value="new" checked><span>新しいノートを作る</span></label>
+      <label><input type="radio" name="mode" value="append"><span>既存のノートに追記</span></label>
+    </fieldset>
+    <p id="modeHint" class="hint"></p>
+    <p id="pathLine" class="path"></p>
+
+    <a id="send" class="btn primary wide" href="#">Obsidianでノートを作る</a>
+    <div class="row actions">
+      <button id="copy" type="button" class="btn">本文をコピー</button>
+      <button id="download" type="button" class="btn">.mdで保存</button>
+      <a id="coverLink" class="btn" target="_blank" rel="noopener">ジャケットを開く</a>
+    </div>
+    <details class="preview">
+      <summary>送る内容を見る</summary>
+      <pre id="preview"></pre>
+    </details>
+  </section>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ===== ここを書き換えると、タグの選択肢と記入欄が変わります ===== */
+const TAGS = [
+  { name: '強さ', single: true, items: ['軽', '中', '重'] },
+  { name: '系統', items: ['ミニマル', 'ダブ', 'アシッド', 'インダストリアル', 'メロディック', 'ハードグルーヴ', 'ヒプノティック', 'トライバル'] },
+  { name: '明暗', single: true, items: ['暗', '明'] },
+  { name: '用途', items: ['作業', '移動', '夜', '大音量'] },
+];
+const FIELDS = [
+  { key: 'main',    label: '主役',   ph: '例: ビヨビヨうねるアシッドベース。だんだん歪む' },
+  { key: 'low',     label: '低音',   ph: '例: 乾いた短いキック、ベースは裏拍で跳ねる' },
+  { key: 'dev',     label: '展開',   ph: '例: 2:40 キックが抜ける → 3:30 戻って最高潮' },
+  { key: 'scene',   label: '情景',   ph: '例: 深夜の首都高を走ってる' },
+  { key: 'similar', label: '似てる', ph: '例: [[アーティスト - アルバム#03 曲名]]より硬い' },
+];
+/* ============================================================== */
+
+const LFM = 'https://ws.audioscrobbler.com/2.0/';
+const LB = 'https://api.listenbrainz.org/1/user/';
+const ITUNES = 'https://itunes.apple.com';
+const LFM_PLACEHOLDER = '2a96cbd8b46e442fc41c2b86b821562f';
+const DEFAULTS = { source: 'listenbrainz', user: '', key: '', vault: '', folder: 'Music', country: 'jp', prefix: '', via: 'url' };
+
+const $ = (sel) => document.querySelector(sel);
+const enc = encodeURIComponent;
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const scrollMode = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k in el) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : String(kid));
+  }
+  return el;
+}
+
+/* ---------- 保存 ---------- */
+const store = {
+  get(k, d) {
+    try { const v = localStorage.getItem('earmark.' + k); return v == null ? d : JSON.parse(v); }
+    catch { return d; }
+  },
+  set(k, v) {
+    try { localStorage.setItem('earmark.' + k, JSON.stringify(v)); return true; }
+    catch { return false; }
+  },
+};
+let storageWarned = false;
+
+/* ---------- 状態 ---------- */
+const state = {
+  s: { ...DEFAULTS, ...store.get('settings', {}) },
+  page: 0, cursor: null, hasMore: false, tracks: [], filter: '', loading: false,
+  sel: null, cands: [], rel: null, relTracks: [], trackIdx: 'lfm',
+  tags: new Set(), fields: {}, mode: 'new', modeTouched: false, req: 0,
+};
+
+/* ---------- 通知 ---------- */
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.toggle('err', isError);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), isError ? 6500 : 2600);
+}
+
+/* ---------- 通信 ---------- */
+function jsonp(url, timeout = 12000) {
+  return new Promise((resolve, reject) => {
+    const cb = '__earmark' + Date.now().toString(36) + Math.floor(Math.random() * 1e6);
+    const s = document.createElement('script');
+    const timer = setTimeout(() => { done(); reject(new Error('timeout')); }, timeout);
+    function done() { clearTimeout(timer); delete window[cb]; s.remove(); }
+    window[cb] = (data) => { done(); resolve(data); };
+    s.onerror = () => { done(); reject(new Error('network')); };
+    s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+    document.head.append(s);
+  });
+}
+
+const LFM_ERRORS = {
+  6: 'Last.fmのユーザーが見つかりません。設定のユーザー名を確かめてください。',
+  10: 'Last.fmのAPIキーが正しくありません。設定のAPIキーを確かめてください。',
+  17: 'このユーザーの再生履歴は非公開です。Last.fmのプライバシー設定で再生履歴を公開にしてください。',
+  26: 'このAPIキーは停止されています。新しいAPIキーを作ってください。',
+  29: 'Last.fmへのアクセスが多すぎます。少し待ってから更新してください。',
+};
+
+async function lfmRecent(page) {
+  const p = new URLSearchParams({
+    method: 'user.getrecenttracks', user: state.s.user.trim(), api_key: state.s.key.trim(),
+    format: 'json', limit: '50', page: String(page),
+  });
+  const url = LFM + '?' + p;
+  let data;
+  try {
+    const r = await fetch(url);
+    data = await r.json();
+  } catch {
+    try { data = await jsonp(url); }
+    catch { throw new Error('Last.fmに接続できませんでした。通信状態を確かめてください。'); }
+  }
+  if (data && data.error) throw new Error(LFM_ERRORS[data.error] || `Last.fmがエラーを返しました（${data.message || data.error}）。`);
+  if (!data || !data.recenttracks) throw new Error('Last.fmから履歴を読み取れませんでした。');
+  return data.recenttracks;
+}
+
+async function lfmHistory(reset) {
+  const page = reset ? 1 : state.page + 1;
+  const rt = await lfmRecent(page);
+  const attr = rt['@attr'] || {};
+  state.page = Number(attr.page) || page;
+  const total = Number(attr.totalPages) || 1;
+  return { list: [].concat(rt.track || []).map(toTrack), hasMore: state.page < total };
+}
+
+async function lbGet(path) {
+  let r;
+  try { r = await fetch(LB + enc(state.s.user.trim()) + path); }
+  catch { throw new Error('ListenBrainzに接続できませんでした。通信状態を確かめてください。'); }
+  if (r.status === 404) throw new Error('ListenBrainzのユーザーが見つかりません。設定のユーザー名を確かめてください。');
+  if (r.status === 429) throw new Error('ListenBrainzへのアクセスが多すぎます。少し待ってから更新してください。');
+  if (!r.ok) throw new Error(`ListenBrainzがエラーを返しました（${r.status}）。`);
+  return r.json();
+}
+
+function lbTrack(l) {
+  const m = l.track_metadata || {}, map = m.mbid_mapping || {}, info = m.additional_info || {};
+  const caa = map.caa_id && map.caa_release_mbid ? `https://coverartarchive.org/release/${map.caa_release_mbid}/${map.caa_id}` : '';
+  const rec = map.recording_mbid || info.recording_mbid || '';
+  return {
+    name: m.track_name || '',
+    artist: m.artist_name || '',
+    album: m.release_name || '',
+    thumb: caa ? caa + '-250.jpg' : '',
+    image: caa ? caa + '-500.jpg' : '',
+    uts: l.listened_at || null,
+    now: !!l.playing_now,
+    url: rec ? 'https://musicbrainz.org/recording/' + rec : '',
+    linkLabel: 'MusicBrainz',
+  };
+}
+
+async function lbHistory(reset) {
+  const count = 50;
+  const q = new URLSearchParams({ count: String(count) });
+  if (!reset && state.cursor) q.set('max_ts', String(state.cursor));
+  const [res, now] = await Promise.all([
+    lbGet('/listens?' + q),
+    reset ? lbGet('/playing-now').catch(() => null) : Promise.resolve(null),
+  ]);
+  const listens = (res && res.payload && res.payload.listens) || [];
+  const playing = ((now && now.payload && now.payload.listens) || []).map((l) => ({ ...lbTrack(l), now: true }));
+  if (listens.length) state.cursor = listens[listens.length - 1].listened_at;
+  return { list: playing.concat(listens.map(lbTrack)), hasMore: listens.length === count };
+}
+
+const isLfm = () => state.s.source === 'lastfm';
+
+function country() { return (state.s.country || 'jp').trim().toLowerCase() || 'jp'; }
+
+async function itSearch(term, entity) {
+  const p = new URLSearchParams({ term, country: country(), media: 'music', entity, limit: entity === 'album' ? '10' : '15' });
+  const d = await jsonp(`${ITUNES}/search?${p}`);
+  return (d && d.results) || [];
+}
+async function itLookup(id) {
+  const p = new URLSearchParams({ id: String(id), entity: 'song', country: country() });
+  const d = await jsonp(`${ITUNES}/lookup?${p}`);
+  return (d && d.results) || [];
+}
+
+/* ---------- 文字の整形 ---------- */
+const norm = (s) => (s || '').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+const normAlbum = (s) => norm((s || '').replace(/\s*-\s*(EP|Single)\s*$/i, ''));
+const safeName = (s) => (s || '').replace(/[\\/:*?"<>|#^\[\]]/g, '_').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 120);
+const safeHeading = (s) => (s || '').replace(/[#\[\]|^]/g, '').replace(/\s+/g, ' ').trim();
+const oneLine = (s) => (s || '').replace(/\s*\n+\s*/g, ' / ').trim();
+const yamlStr = (s) => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+const mdUrl = (u) => (u || '').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+const tagSafe = (s) => (s || '').replace(/^#+/, '').replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_\-\/]/gu, '');
+
+function art(url, size) {
+  if (!url) return '';
+  return url.replace(/\/\d+x\d+bb\.(\w+)$/, `/${size}x${size}bb.$1`);
+}
+function cleanUrl(u) {
+  if (!u) return '';
+  try { const x = new URL(u); x.searchParams.delete('uo'); return x.toString(); }
+  catch { return u; }
+}
+function lfmImage(t, size) {
+  const list = t.image || [];
+  const hit = list.find((i) => i.size === size) || list[list.length - 1];
+  const src = hit ? hit['#text'] : '';
+  return src && !src.includes(LFM_PLACEHOLDER) ? src : '';
+}
+function fmtTime(uts) {
+  if (!uts) return '';
+  const d = new Date(uts * 1000), now = new Date();
+  const hm = `${d.getHours()}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return hm;
+  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+/* ---------- 履歴 ---------- */
+function toTrack(t) {
+  return {
+    name: t.name || '',
+    artist: (t.artist && (t.artist['#text'] || t.artist.name)) || '',
+    album: (t.album && t.album['#text']) || '',
+    thumb: lfmImage(t, 'medium'),
+    image: lfmImage(t, 'extralarge'),
+    uts: t.date ? Number(t.date.uts) : null,
+    now: !!(t['@attr'] && t['@attr'].nowplaying === 'true'),
+    url: t.url || '',
+    linkLabel: 'Last.fm',
+  };
+}
+
+function showEmpty(msg) {
+  const p = $('#historyEmpty');
+  p.textContent = msg;
+  p.hidden = false;
+}
+
+async function loadHistory(reset) {
+  if (!state.s.user.trim() || (isLfm() && !state.s.key.trim())) {
+    $('#history').replaceChildren();
+    showEmpty(isLfm()
+      ? '設定を開いて、Last.fmのユーザー名とAPIキーを入れてください。'
+      : '設定を開いて、ListenBrainzのユーザー名を入れてください。');
+    $('#settings').open = true;
+    return;
+  }
+  if (state.loading) return;
+  state.loading = true;
+  const btn = reset ? $('#reload') : $('#more');
+  btn.setAttribute('aria-busy', 'true');
+  try {
+    const { list, hasMore } = isLfm() ? await lfmHistory(reset) : await lbHistory(reset);
+    state.hasMore = hasMore;
+    state.tracks = reset ? list : state.tracks.concat(list.filter((t) => !t.now));
+    renderHistory();
+  } catch (e) {
+    toast(e.message, true);
+    if (reset) { $('#history').replaceChildren(); showEmpty(e.message); }
+  } finally {
+    state.loading = false;
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+function renderHistory() {
+  const ol = $('#history');
+  ol.replaceChildren();
+  const q = norm(state.filter);
+  let shown = 0;
+  for (const t of state.tracks) {
+    if (q && !norm(`${t.name} ${t.artist} ${t.album}`).includes(q)) continue;
+    shown++;
+    const marked = state.sel === t;
+    ol.append(h('li', {},
+      h('button', {
+        type: 'button', class: 'track ear' + (marked ? ' is-marked' : ''),
+        'aria-pressed': marked ? 'true' : 'false', onclick: () => pickTrack(t),
+      },
+        t.thumb ? h('img', { class: 'thumb', src: t.thumb, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+        h('span', { class: 'meta' },
+          h('span', { class: 'name' }, t.name),
+          h('span', { class: 'by' }, t.artist),
+          t.album ? h('span', { class: 'from' }, t.album) : null),
+        h('span', { class: 'when' + (t.now ? ' now' : '') }, t.now ? '再生中' : fmtTime(t.uts)),
+      )));
+  }
+  $('#more').hidden = !state.tracks.length || !state.hasMore;
+  if (!state.tracks.length) showEmpty('まだ再生履歴がありません。');
+  else if (!shown) showEmpty('絞り込みに合う曲がありません。');
+  else $('#historyEmpty').hidden = true;
+}
+
+/* ---------- リリース選び ---------- */
+async function pickTrack(t) {
+  state.sel = t;
+  state.rel = null; state.relTracks = []; state.trackIdx = 'lfm';
+  state.tags = new Set(); state.fields = {}; state.modeTouched = false;
+  $('#extraTags').value = '';
+  renderHistory();
+  $('#noteSec').hidden = true;
+  $('#releaseSec').hidden = false;
+  $('#research').value = '';
+  $('#picked').replaceChildren(
+    t.thumb ? h('img', { class: 'thumb', src: t.thumb, alt: '' }) : h('span', { class: 'thumb', 'aria-hidden': 'true' }),
+    h('span', { class: 'meta' },
+      h('span', { class: 'name' }, t.name),
+      h('span', { class: 'by' }, t.artist),
+      t.album ? h('span', { class: 'from' }, t.album) : null),
+  );
+  $('#releaseSec').scrollIntoView({ behavior: scrollMode(), block: 'start' });
+  await searchReleases();
+}
+
+async function searchReleases(custom) {
+  const t = state.sel;
+  const req = ++state.req;
+  const box = $('#candidates');
+  box.replaceChildren(h('p', { class: 'empty' }, 'Apple Musicで探しています…'));
+  const jobs = [];
+  if (custom) jobs.push(itSearch(custom, 'album'), itSearch(custom, 'song'));
+  else {
+    if (t.album) jobs.push(itSearch(`${t.artist} ${t.album}`, 'album'));
+    jobs.push(itSearch(`${t.artist} ${t.name}`, 'song'));
+  }
+  const settled = await Promise.allSettled(jobs);
+  if (req !== state.req) return;
+  if (settled.every((r) => r.status === 'rejected')) {
+    state.cands = [];
+    box.replaceChildren(h('p', { class: 'empty' }, 'Apple Musicに接続できませんでした。通信状態を確かめて、もう一度「探す」を押してください。'));
+    return;
+  }
+  const found = new Map();
+  for (const r of settled) {
+    if (r.status !== 'fulfilled') continue;
+    for (const it of r.value) {
+      if (!it.collectionId || found.has(it.collectionId)) continue;
+      found.set(it.collectionId, {
+        id: it.collectionId,
+        name: it.collectionName || '',
+        artist: it.collectionArtistName || it.artistName || '',
+        art: it.artworkUrl100 || '',
+        year: (it.releaseDate || '').slice(0, 4),
+        count: it.trackCount || 0,
+        url: cleanUrl(it.collectionViewUrl),
+        genre: it.primaryGenreName || '',
+      });
+    }
+  }
+  const album = normAlbum(t.album), artist = norm(t.artist);
+  state.cands = [...found.values()]
+    .map((c) => ({ ...c, score: (album && normAlbum(c.name) === album ? 2 : 0) + (artist && norm(c.artist) === artist ? 1 : 0) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12);
+  renderCandidates();
+  const exact = state.cands.filter((c) => c.score === 3);
+  if (!custom && exact.length === 1) chooseRelease(exact[0]);
+}
+
+function renderCandidates() {
+  const box = $('#candidates');
+  box.replaceChildren();
+  if (!state.cands.length) {
+    box.append(h('p', { class: 'empty' }, '候補が見つかりませんでした。別の言葉で探すか、Apple Musicなしでノートを作れます。'));
+    return;
+  }
+  for (const c of state.cands) {
+    const on = !!(state.rel && state.rel.id === c.id);
+    box.append(h('button', {
+      type: 'button', class: 'sleeve ear' + (on ? ' is-marked' : ''),
+      'aria-pressed': on ? 'true' : 'false', onclick: () => chooseRelease(c),
+    },
+      h('img', { src: art(c.art, 300), alt: '', loading: 'lazy' }),
+      h('span', { class: 's-name' }, c.name),
+      h('span', { class: 's-by' }, c.artist),
+      h('span', { class: 's-info' }, [c.year, c.count ? `${c.count}曲` : ''].filter(Boolean).join('　')),
+      c.score === 3 ? h('span', { class: 's-match' }, '履歴と一致') : null,
+    ));
+  }
+}
+
+async function chooseRelease(c) {
+  const req = ++state.req;
+  state.rel = c; state.relTracks = [];
+  renderCandidates();
+  try {
+    const res = await itLookup(c.id);
+    if (req !== state.req) return;
+    const col = res.find((r) => r.wrapperType === 'collection');
+    if (col) {
+      c.genre = col.primaryGenreName || c.genre;
+      c.year = (col.releaseDate || '').slice(0, 4) || c.year;
+      c.url = cleanUrl(col.collectionViewUrl) || c.url;
+      c.art = col.artworkUrl100 || c.art;
+      c.artist = col.artistName || c.artist;
+      c.name = col.collectionName || c.name;
+    }
+    state.relTracks = res
+      .filter((r) => r.wrapperType === 'track')
+      .map((r) => ({ disc: r.discNumber || 1, num: r.trackNumber || 0, name: r.trackName || '', url: cleanUrl(r.trackViewUrl) }))
+      .sort((a, b) => a.disc - b.disc || a.num - b.num);
+  } catch {
+    if (req !== state.req) return;
+    toast('収録曲を取得できませんでした。曲名は再生履歴の記録を使います。', true);
+  }
+  const i = matchTrack();
+  state.trackIdx = i == null ? 'lfm' : i;
+  openNote();
+}
+
+function chooseNoApple() {
+  ++state.req;
+  state.rel = { none: true }; state.relTracks = []; state.trackIdx = 'lfm';
+  renderCandidates();
+  openNote();
+}
+
+function matchTrack() {
+  const n = norm(state.sel.name);
+  if (!n || !state.relTracks.length) return null;
+  let i = state.relTracks.findIndex((x) => norm(x.name) === n);
+  if (i < 0) i = state.relTracks.findIndex((x) => { const m = norm(x.name); return m && (m.startsWith(n) || n.startsWith(m)); });
+  return i < 0 ? null : i;
+}
+
+/* ---------- メモ ---------- */
+const appleRel = () => (state.rel && !state.rel.none ? state.rel : null);
+const multiDisc = () => state.relTracks.some((x) => x.disc > 1);
+const trackLabel = (x) => `${multiDisc() ? x.disc + '-' : ''}${x.num ? pad(x.num) + ' ' : ''}${x.name}`;
+
+function openNote() {
+  $('#noteSec').hidden = false;
+  renderRelease();
+  renderTrackSel();
+  renderFields();
+  renderTags();
+  if (!state.modeTouched) {
+    const created = store.get('created', {});
+    setMode(created[noteNames().path] ? 'append' : 'new');
+  }
+  updateNote();
+  $('#noteSec').scrollIntoView({ behavior: scrollMode(), block: 'start' });
+}
+
+function renderRelease() {
+  const r = appleRel(), t = state.sel;
+  const cover = r ? art(r.art, 300) : t.image;
+  const again = h('button', { type: 'button', class: 'linkish', onclick: () => $('#releaseSec').scrollIntoView({ behavior: scrollMode(), block: 'start' }) }, 'リリースを選び直す');
+  $('#release').replaceChildren(
+    cover ? h('img', { class: 'art', src: cover, alt: '' }) : h('span', { class: 'art', 'aria-hidden': 'true' }),
+    h('div', {},
+      h('div', { class: 'r-name' }, r ? r.name : (t.album || t.name)),
+      h('div', { class: 'r-by' }, r ? r.artist : t.artist),
+      h('div', { class: 'r-info' }, r ? [r.year, r.genre].filter(Boolean).join('　') : 'Apple Musicなし'),
+      again),
+  );
+}
+
+function renderTrackSel() {
+  const sel = $('#trackSel');
+  sel.replaceChildren();
+  state.relTracks.forEach((x, i) => sel.append(h('option', { value: String(i) }, trackLabel(x))));
+  sel.append(h('option', { value: 'lfm' }, `履歴の曲名のまま（${state.sel.name}）`));
+  sel.append(h('option', { value: 'album' }, 'アルバム全体について'));
+  sel.value = String(state.trackIdx);
+}
+
+function renderFields() {
+  const box = $('#fields');
+  box.replaceChildren();
+  for (const f of FIELDS) {
+    box.append(h('label', { class: 'field' },
+      h('span', {}, f.label),
+      h('input', {
+        value: state.fields[f.key] || '', placeholder: f.ph,
+        oninput: (e) => { state.fields[f.key] = e.target.value; updateNote(); },
+      })));
+  }
+}
+
+function renderTags() {
+  const box = $('#tags');
+  box.replaceChildren();
+  for (const g of TAGS) {
+    const chips = h('div', { class: 'chips' });
+    for (const name of g.items) {
+      const on = state.tags.has(name);
+      chips.append(h('button', {
+        type: 'button', class: 'chip', 'aria-pressed': on ? 'true' : 'false',
+        onclick: () => {
+          if (state.tags.has(name)) state.tags.delete(name);
+          else {
+            if (g.single) g.items.forEach((x) => state.tags.delete(x));
+            state.tags.add(name);
+          }
+          renderTags();
+          updateNote();
+        },
+      }, name));
+    }
+    box.append(h('div', { class: 'tag-group', role: 'group', 'aria-label': g.name }, h('span', {}, g.name), chips));
+  }
+}
+
+function tagList() {
+  const prefix = tagSafe(state.s.prefix);
+  const picked = TAGS.flatMap((g) => g.items.filter((x) => state.tags.has(x)));
+  const extra = $('#extraTags').value.split(/[\s,、，]+/).map(tagSafe).filter(Boolean);
+  return [...new Set([...picked.map(tagSafe), ...extra])].map((x) => prefix + x);
+}
+
+function noteNames() {
+  const t = state.sel, r = appleRel();
+  const artist = (r ? r.artist : t.artist) || '不明なアーティスト';
+  const album = (r ? r.name : (t.album || t.name)) || '無題';
+  const file = safeName(`${artist} - ${album}`) || '無題';
+  const folder = (state.s.folder || '').trim().replace(/^\/+|\/+$/g, '');
+  return { artist, album, file, path: folder ? `${folder}/${file}` : file };
+}
+
+function artistLink(name) {
+  const file = safeName(name) || '不明なアーティスト';
+  const shown = name.replace(/[\[\]|]/g, '');
+  return file === shown ? `[[${file}]]` : `[[${file}|${shown}]]`;
+}
+
+function buildNote() {
+  const t = state.sel, r = appleRel();
+  const { artist, album, file, path } = noteNames();
+  const today = ymd(new Date());
+  const heard = t.uts ? ymd(new Date(t.uts * 1000)) : today;
+  const cover = r ? art(r.art, 600) : t.image;
+
+  let heading, link = '', linkLabel = '';
+  const idx = state.trackIdx;
+  if (idx === 'album') {
+    heading = 'アルバム全体';
+    if (r) { link = r.url; linkLabel = 'Apple Music'; }
+  } else if (typeof idx === 'number' && state.relTracks[idx]) {
+    const x = state.relTracks[idx];
+    heading = trackLabel(x);
+    link = x.url || (r && r.url) || '';
+    linkLabel = 'Apple Music';
+  } else {
+    heading = t.name;
+    if (r) { link = r.url; linkLabel = 'Apple Music'; }
+    else if (t.url) { link = t.url; linkLabel = t.linkLabel || 'Last.fm'; }
+  }
+
+  const lines = [`## ${safeHeading(heading) || '無題'}`];
+  if (link) lines.push(`リンク: [${linkLabel}](${mdUrl(link)})`);
+  lines.push(`聴いた日: ${heard}`);
+  lines.push(`タグ: ${tagList().map((x) => '#' + x).join(' ')}`.trimEnd());
+  for (const f of FIELDS) lines.push(`${f.label}: ${oneLine(state.fields[f.key])}`.trimEnd());
+  const section = lines.join('\n') + '\n';
+
+  const fm = ['---', `artist: ${yamlStr(artistLink(artist))}`, `album: ${yamlStr(album)}`];
+  if (cover) fm.push(`cover: ${yamlStr(cover)}`);
+  if (r) {
+    if (r.url) fm.push(`apple_music: ${yamlStr(r.url)}`);
+    if (r.year) fm.push(`year: ${r.year}`);
+    if (r.genre) fm.push(`genre: ${yamlStr(r.genre)}`);
+  }
+  fm.push(`created: ${today}`, '---', '');
+  const full = fm.join('\n') + '\n' + section;
+
+  return { path, file, cover, full, section };
+}
+
+function payload(n) {
+  return state.mode === 'append' ? '\n' + n.section : n.full;
+}
+
+function obsidianUri(n) {
+  const p = [];
+  const vault = (state.s.vault || '').trim();
+  if (vault) p.push('vault=' + enc(vault));
+  p.push('file=' + enc(n.path));
+  if (state.s.via === 'clipboard') p.push('clipboard=true');
+  else p.push('content=' + enc(payload(n)));
+  if (state.mode === 'append') p.push('append=true');
+  return 'obsidian://new?' + p.join('&');
+}
+
+function setMode(m) {
+  state.mode = m;
+  for (const r of document.querySelectorAll('input[name="mode"]')) r.checked = r.value === m;
+}
+
+function updateNote() {
+  if (!state.sel || $('#noteSec').hidden) return;
+  const n = buildNote();
+  const created = store.get('created', {});
+  const append = state.mode === 'append';
+  $('#preview').textContent = payload(n);
+  $('#pathLine').textContent = `保存先: ${n.path}.md`;
+  $('#modeHint').textContent = append
+    ? 'このノートの末尾に、この曲のメモだけを足します。'
+    : created[n.path]
+      ? 'このアルバムのノートはこの端末で作成済みです。追記にするとプロパティが二重になりません。'
+      : 'プロパティ付きの新しいノートを作ります。';
+  const send = $('#send');
+  send.href = obsidianUri(n);
+  send.textContent = append ? 'Obsidianのノートに追記' : 'Obsidianでノートを作る';
+  const cover = $('#coverLink');
+  if (n.cover) { cover.href = appleRel() ? art(appleRel().art, 1200) : n.cover; cover.hidden = false; }
+  else { cover.removeAttribute('href'); cover.hidden = true; }
+}
+
+/* ---------- 送る・コピー・保存 ---------- */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  try {
+    const ta = h('textarea', { value: text });
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+function remember(path) {
+  const created = store.get('created', {});
+  created[path] = Date.now();
+  if (!store.set('created', created) && !storageWarned) {
+    storageWarned = true;
+    toast('このブラウザでは作成済みの記録を保存できません。', true);
+  }
+}
+
+async function onSend(e) {
+  if (!state.sel) return;
+  const n = buildNote();
+  const href = obsidianUri(n);
+  e.currentTarget.href = href;
+  remember(n.path);
+  if (state.s.via === 'clipboard') {
+    e.preventDefault();
+    if (!(await copyText(payload(n)))) {
+      toast('クリップボードにコピーできませんでした。設定の「渡し方」を「URLに本文を載せる」に変えてください。', true);
+      return;
+    }
+    location.href = href;
+  }
+  toast(state.mode === 'append' ? 'Obsidianのノートに追記を送りました' : 'Obsidianにノートを送りました');
+  if (state.mode === 'new') { setMode('append'); state.modeTouched = false; setTimeout(updateNote, 0); }
+}
+
+/* ---------- 設定 ---------- */
+function syncSettingsUi() {
+  const lfm = isLfm();
+  $('#keyRow').hidden = !lfm;
+  $('#settingsForm').elements.user.placeholder = lfm ? 'Last.fmのユーザー名' : 'ListenBrainzのユーザー名';
+}
+function fillSettings() {
+  const f = $('#settingsForm');
+  for (const [k, v] of Object.entries(state.s)) if (f.elements[k]) f.elements[k].value = v;
+  syncSettingsUi();
+}
+function readSettings() {
+  const f = $('#settingsForm');
+  const next = { ...state.s };
+  for (const k of Object.keys(DEFAULTS)) if (f.elements[k]) next[k] = f.elements[k].value;
+  state.s = next;
+  syncSettingsUi();
+  if (!store.set('settings', next) && !storageWarned) {
+    storageWarned = true;
+    toast('このブラウザでは設定を保存できません。開くたびに入力が必要です。', true);
+  }
+  updateNote();
+}
+
+/* ---------- 起動 ---------- */
+fillSettings();
+$('#settingsForm').addEventListener('input', readSettings);
+$('#settingsForm').addEventListener('change', readSettings);
+$('#settingsForm').addEventListener('submit', (e) => { e.preventDefault(); loadHistory(true); });
+$('#reload').addEventListener('click', () => loadHistory(true));
+$('#more').addEventListener('click', () => loadHistory(false));
+$('#filter').addEventListener('input', (e) => { state.filter = e.target.value; renderHistory(); });
+$('#researchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!state.sel) return;
+  const q = $('#research').value.trim();
+  searchReleases(q || undefined);
+});
+$('#noApple').addEventListener('click', chooseNoApple);
+$('#trackSel').addEventListener('change', (e) => {
+  const v = e.target.value;
+  state.trackIdx = /^\d+$/.test(v) ? Number(v) : v;
+  updateNote();
+});
+$('#extraTags').addEventListener('input', updateNote);
+for (const r of document.querySelectorAll('input[name="mode"]')) {
+  r.addEventListener('change', () => { state.mode = r.value; state.modeTouched = true; updateNote(); });
+}
+$('#send').addEventListener('click', onSend);
+$('#copy').addEventListener('click', async () => {
+  if (!state.sel) return;
+  toast((await copyText(payload(buildNote()))) ? '本文をコピーしました' : 'コピーできませんでした', false);
+});
+$('#download').addEventListener('click', () => {
+  if (!state.sel) return;
+  const n = buildNote();
+  const url = URL.createObjectURL(new Blob([n.full], { type: 'text/markdown;charset=utf-8' }));
+  const a = h('a', { href: url, download: n.file + '.md' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+loadHistory(true);
+})();
+</script>
+</body>
+</html>
